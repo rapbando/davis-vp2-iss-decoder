@@ -5,9 +5,10 @@ telegram_wx.py - WeeWX service that mirrors the ISS data to a Telegram chat.
   * /meteo in the chat (also /weather, /wx) -> current readings
   * threshold alerts: strong gust, rain starting, frost, high UV
 
-It can share a bot with programs that only send messages; this
-service is the only one reading the bot's incoming messages (getUpdates).
+It uses its own bot (create one with @BotFather) and must be the
+only program reading that bot's incoming messages (getUpdates).
 Only messages from chat_id are answered; everything else is ignored.
+Open the bot in Telegram and press Start once, or it cannot message you.
 
 Install (WeeWX 5, deb):
   1. sudo cp telegram_wx.py /etc/weewx/bin/user/
