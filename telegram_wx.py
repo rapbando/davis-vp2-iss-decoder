@@ -7,7 +7,9 @@ telegram_wx.py - WeeWX service that mirrors the ISS data to a Telegram chat.
 
 It uses its own bot (create one with @BotFather) and must be the
 only program reading that bot's incoming messages (getUpdates).
-Only messages from chat_id are answered; everything else is ignored.
+Only chats listed in chat_id are answered (a command is answered in the chat
+it came from); alerts go to every listed chat. Messages from other chats are
+ignored and their chat id is logged, which is how to find a group's id.
 Open the bot in Telegram and press Start once, or it cannot message you.
 
 Install (WeeWX 5, deb):
@@ -19,7 +21,8 @@ Install (WeeWX 5, deb):
      and add the section:
        [TelegramWX]
            bot_token = 123456:ABC...        # from @BotFather
-           chat_id = 123456789              # your chat with the bot
+           chat_id = 123456789              # your chat with the bot; for a group too:
+                                            #   chat_id = 123456789, -1001234567890
            station_name = Davis VP2
            # alert thresholds; leave a value empty to turn that alert off
            gust_kmh = 50                    # 10-minute max gust at or above this
@@ -218,25 +221,30 @@ HELP = ("Commands:\n/meteo - current weather from the ISS\n"
 class TelegramLink(object):
     """Background threads: one long-polls for commands, one sends the outbox."""
 
-    def __init__(self, token, chat_id, state):
-        self.api, self.chat_id, self.state = TelegramAPI(token), str(chat_id), state
+    def __init__(self, token, chat_ids, state):
+        self.api, self.chat_ids, self.state = TelegramAPI(token), chat_ids, state
         self.outbox = queue.Queue()
         self.running = True
         for target in (self._poll, self._send_loop):
             threading.Thread(target=target, daemon=True).start()
 
     def send(self, text):
-        self.outbox.put(text)
+        """Send to every configured chat (alerts)."""
+        for chat in self.chat_ids:
+            self.outbox.put((chat, text))
+
+    def reply(self, chat, text):
+        self.outbox.put((chat, text))
 
     def stop(self):
         self.running = False
 
     def _send_loop(self):
         while self.running:
-            text = self.outbox.get()
+            chat, text = self.outbox.get()
             for attempt in range(3):
                 try:
-                    r = self.api.call("sendMessage", {"chat_id": self.chat_id, "text": text,
+                    r = self.api.call("sendMessage", {"chat_id": chat, "text": text,
                                                       "disable_web_page_preview": True})
                     if r.get("ok"):
                         break
@@ -269,14 +277,28 @@ class TelegramLink(object):
                 backoff = min(backoff * 2, 300)
 
     def _handle(self, m):
-        if str((m.get("chat") or {}).get("id")) != self.chat_id:
+        c = m.get("chat") or {}
+        chat = str(c.get("id"))
+        if chat not in self.chat_ids:
+            if m.get("text"):
+                log.info("telegram_wx: ignored message from chat %s (%s %r); add it to chat_id to allow it",
+                         chat, c.get("type"), c.get("title") or c.get("username"))
             return
         words = (m.get("text") or "").strip().split()
         cmd = words[0].split("@")[0].lower() if words else ""
         if cmd in ("/meteo", "/weather", "/wx"):
-            self.send(self.state.report())
+            self.reply(chat, self.state.report())
         elif cmd in ("/start", "/help"):
-            self.send(HELP)
+            self.reply(chat, HELP)
+
+
+def chat_list(value):
+    """chat_id from weewx.conf: one id, or a comma-separated list (configobj gives a list)."""
+    if isinstance(value, (list, tuple)):
+        items = value
+    else:
+        items = str(value or "").split(",")
+    return [str(i).strip() for i in items if str(i).strip()]
 
 
 # --------------------------------------------------------------------------
@@ -298,14 +320,14 @@ class TelegramWX(StdService):
     def __init__(self, engine, config_dict):
         super(TelegramWX, self).__init__(engine, config_dict)
         conf = config_dict.get("TelegramWX", {})
-        token, chat_id = conf.get("bot_token"), conf.get("chat_id")
-        if not token or not chat_id:
+        token, chat_ids = conf.get("bot_token"), chat_list(conf.get("chat_id"))
+        if not token or not chat_ids:
             log.error("telegram_wx: set bot_token and chat_id in [TelegramWX]; service disabled")
             return
         name = conf.get("station_name") or config_dict.get("Station", {}).get("location", "Weather station")
         self.state = WeatherState(conf, name)
         self._seed(conf.get("data_binding", "wx_binding"))
-        self.link = TelegramLink(token, chat_id, self.state)
+        self.link = TelegramLink(token, chat_ids, self.state)
         self.bind(weewx.NEW_LOOP_PACKET, self.new_loop_packet)
         log.info("telegram_wx %s: /meteo and alerts on, gust %s km/h, frost %s C, UV %s",
                  VERSION, self.state.gust_kmh, self.state.frost_c, self.state.uv_high)
@@ -355,7 +377,9 @@ if __name__ == "__main__":
     a = ap.parse_args()
     import configobj
     c = configobj.ConfigObj(a.conf, encoding="utf-8")["TelegramWX"]
-    r = TelegramAPI(c["bot_token"]).call("sendMessage", {
-        "chat_id": str(c["chat_id"]),
-        "text": "telegram_wx test from %s. Send /meteo for the current weather." % c.get("station_name", "WeeWX")})
-    print("test message sent" if r.get("ok") else "failed: %s" % r)
+    api = TelegramAPI(c["bot_token"])
+    for chat in chat_list(c.get("chat_id")):
+        r = api.call("sendMessage", {
+            "chat_id": chat,
+            "text": "telegram_wx test from %s. Send /meteo for the current weather." % c.get("station_name", "WeeWX")})
+        print("chat %s: %s" % (chat, "test message sent" if r.get("ok") else "failed: %s" % r))
