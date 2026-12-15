@@ -15,16 +15,17 @@ This script NEVER writes to the port, so the cable stays in receive-only mode.
 It keeps the port open the whole time so USB does not suspend and cut the
 ISS power (the FTDI +5V turns off during USB suspend).
 
-ASSUMPTION (unverified): the cabled ISS sends the same 10-byte packets as the
-wireless ISS (8 data bytes + CRC-16/CCITT). The 'scan' command checks that.
+VERIFIED on a cabled ISS: 4800 baud, 8N1, normal bit order, one 8-byte
+packet every ~2.56 s = 6 data bytes + CRC-16/CCITT (big-endian) over them.
+That is the wireless packet minus its 2 trailing over-the-air bytes.
 
 Install:  sudo apt install python3-serial      (or: pip install pyserial)
 
 Usage:
     python3 iss_probe.py selftest
     python3 iss_probe.py scan   [--port /dev/ttyUSB0] [--secs 6]
-    python3 iss_probe.py listen --baud 19200 [--parity N] [--reverse] [--csv log.csv]
-    python3 iss_probe.py raw    --baud 19200          (hex dump of every burst)
+    python3 iss_probe.py listen --baud 4800 [--parity N] [--reverse] [--csv log.csv]
+    python3 iss_probe.py raw    --baud 4800           (hex dump of every burst)
 
 On Windows use e.g. --port COM5.
 """
@@ -41,7 +42,7 @@ except ImportError:  # selftest still works without pyserial
     serial = None
 
 DEFAULT_PORT = "/dev/ttyUSB0" if sys.platform != "win32" else "COM3"
-PACKET_LEN = 10
+PACKET_LEN = 8  # 6 data bytes + 2 CRC bytes
 BURST_GAP_S = 0.05  # silence that ends a burst
 
 SCAN_BAUDS = [1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600,
@@ -76,7 +77,7 @@ def packet_ok(pkt: bytes) -> bool:
 
 
 def find_packets(buf: bytes):
-    """Return list of (offset, packet) for every CRC-valid 10-byte window."""
+    """Return list of (offset, packet) for every CRC-valid PACKET_LEN window."""
     out = []
     i = 0
     while i + PACKET_LEN <= len(buf):
@@ -268,15 +269,18 @@ def cmd_listen(a):
 
 def cmd_selftest(_a):
     """Check CRC/decoder with synthetic packets (no hardware needed)."""
-    def make(body8):
-        c = crc16_ccitt(body8)
-        return body8 + bytes([c >> 8, c & 0xFF])
+    def make(body6):
+        c = crc16_ccitt(body6)
+        return body6 + bytes([c >> 8, c & 0xFF])
 
     # temperature 72.5 F -> 72.5*160 = 11600 = 0x2D50; wind 5 mph, dir 128
-    t = make(bytes([0x80, 5, 128, 0x2D, 0x50, 0, 0, 0]))
+    t = make(bytes([0x80, 5, 128, 0x2D, 0x50, 0]))
     # humidity 55.3% -> 553 = 0x229 -> b3=0x29, b4 high nibble=0x2
-    h = make(bytes([0xA0, 3, 64, 0x29, 0x20, 0, 0, 0]))
+    h = make(bytes([0xA0, 3, 64, 0x29, 0x20, 0]))
     assert packet_ok(t) and packet_ok(h)
+    # real packet captured from the cabled ISS (54.2 F)
+    real = bytes.fromhex("8002 2021 DB00 DFC6")
+    assert packet_ok(real) and decode(real)["temp_f"] == 54.2, decode(real)
     assert decode(t)["temp_f"] == 72.5, decode(t)
     assert decode(h)["humidity_pct"] == 55.3, decode(h)
     stream = b"\x55\x12" + t + b"\xFF" + h
