@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+*.csv
+Ftdi USB-RS485-WE-5000-BT*
