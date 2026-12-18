@@ -153,3 +153,7 @@ against are welcome.
 
 The packet layout follows the community reverse-engineering of the wireless
 Davis ISS protocol (DeKay's work and the DavisRFM69 project).
+
+## License
+
+[MIT](LICENSE). Not affiliated with or endorsed by Davis Instruments or FTDI.
