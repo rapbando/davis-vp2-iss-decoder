@@ -5,8 +5,8 @@ FTDI USB-RS485-WE cable (or any RS-485/RS-422 receiver that shows up as a
 serial port).
 
 Wiring (see project notes):
-    FTDI red    (+5V)  -> 1N5817 diode -> ISS +  (yellow or black, MEASURE first)
-    FTDI black  (GND)  -> ISS -
+    FTDI red    (+5V)  -> 1N5817 diode -> Davis black  (ISS +)
+    FTDI black  (GND)  -> Davis yellow (ISS -)
     FTDI orange (A)    -> Davis red
     FTDI yellow (B)    -> Davis green
     FTDI brown/green   -> not connected (120R terminator, only if needed)

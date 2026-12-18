@@ -63,8 +63,8 @@ From the FTDI datasheet (DS_USB_RS485_CABLES):
 ```
  PC USB ── FTDI USB-RS485-WE                         Davis cabled ISS
                                                      (4-wire RJ-11 cable)
-            red    (+5 V) ──►|── 1N5817 ───────────── ISS +   (yellow or black: MEASURE)
-            black  (GND)  ─────────────────────────── ISS −   (the other one)
+            red    (+5 V) ──►|── 1N5817 ───────────── black   (ISS +)
+            black  (GND)  ─────────────────────────── yellow  (ISS −)
             orange (A)    ─────────────────────────── red     (data)
             yellow (B)    ─────────────────────────── green   (data)
             brown, green  ── not connected (see termination below)
@@ -72,16 +72,19 @@ From the FTDI datasheet (DS_USB_RS485_CABLES):
 
 | FTDI wire | Davis wire | Function |
 |---|---|---|
-| red (+5 V) | through 1N5817 (band toward the ISS), then ISS + | ISS power |
-| black (GND) | ISS − | ground |
+| red (+5 V) | through 1N5817 (band toward the ISS), then **black** | ISS + |
+| black (GND) | **yellow** | ISS − (ground) |
 | orange (A) | red | RS-485 A |
 | yellow (B) | green | RS-485 B |
 | brown / green | — | 120 Ω terminator, unused |
 
-> ⚠️ **Measure before you power it.** Which of the Davis yellow and black
-> wires is + depends on the cable. Check with a meter on a working console
-> or the ISS board before connecting the FTDI +5 V. The diode protects
-> against a swap, but measure anyway.
+On the Davis cable, **black is + and yellow is −**. The colours don't
+match across the two cables: FTDI black (GND) goes to Davis *yellow*, and
+FTDI yellow (B) goes to Davis *green*.
+
+> ⚠️ This was measured on our cable. If yours is an extension or was
+> re-crimped, check with a meter before connecting the FTDI +5 V. The diode
+> protects against a swap, but measure anyway.
 
 **Notes**
 
