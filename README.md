@@ -35,25 +35,67 @@ and feed it into [WeeWX](https://weewx.com/) and Telegram.
 
 ## Hardware
 
-- A Davis Vantage Pro2 **cabled** ISS (e.g. 6152C / 6162C).
-- An FTDI **USB-RS485-WE** cable, or any RS-485 receiver that shows up as a
-  serial port.
+| Part | Used here | Notes |
+|---|---|---|
+| Sensor suite | Davis Vantage Pro2 **cabled** ISS (6152C / 6162C) | A wireless ISS sends by radio only, so this won't work with it. |
+| ISS cable | Davis 4-conductor, 26 AWG, RJ-11 plug | 30 m is included, up to 300 m with extensions. Cut the plug off, or use an RJ-11 breakout. |
+| USB-RS485 converter | **FTDI USB-RS485-WE-5000-BT** (5 m) | FT232R chip, bare tinned wires, shows up as `/dev/ttyUSB0`. The 1.8 m `USB-RS485-WE-1800-BT` is identical. |
+| Diode | 1N5817 Schottky | Reverse-polarity protection on the ISS supply. It drops only ~0.3 V, so the ISS still gets ~4.7 V. |
 
-Wiring (FTDI cable to the ISS cable):
+No console, Envoy or data logger is needed. The FTDI cable powers the ISS
+and receives its data.
 
-| FTDI wire      | Goes to                                          |
-|----------------|--------------------------------------------------|
-| red (+5 V)     | 1N5817 diode, then ISS + (yellow or black; **measure first**) |
-| black (GND)    | ISS −                                            |
-| orange (A)     | Davis red                                        |
-| yellow (B)     | Davis green                                      |
-| brown / green  | not connected (120 Ω terminator, only if needed) |
+### FTDI USB-RS485-WE wires
 
-The ISS is powered from the FTDI +5 V, which turns off when USB suspends.
-Keep the port open: the driver and `listen` both do.
+From the FTDI datasheet (DS_USB_RS485_CABLES):
 
-> ⚠️ Check the polarity of the ISS supply with a meter before connecting
-> power. Wiring it wrong can damage the ISS.
+| Colour | Signal | Notes |
+|---|---|---|
+| red | +5 V out | 250 mA max, **off during USB suspend** |
+| black | GND | |
+| orange | Data+ (A) | |
+| yellow | Data− (B) | |
+| brown | 120 Ω terminator, pin 1 | Internal resistor between brown and green |
+| green | 120 Ω terminator, pin 2 | |
+
+### Wiring
+
+```
+ PC USB ── FTDI USB-RS485-WE                         Davis cabled ISS
+                                                     (4-wire RJ-11 cable)
+            red    (+5 V) ──►|── 1N5817 ───────────── ISS +   (yellow or black: MEASURE)
+            black  (GND)  ─────────────────────────── ISS −   (the other one)
+            orange (A)    ─────────────────────────── red     (data)
+            yellow (B)    ─────────────────────────── green   (data)
+            brown, green  ── not connected (see termination below)
+```
+
+| FTDI wire | Davis wire | Function |
+|---|---|---|
+| red (+5 V) | through 1N5817 (band toward the ISS), then ISS + | ISS power |
+| black (GND) | ISS − | ground |
+| orange (A) | red | RS-485 A |
+| yellow (B) | green | RS-485 B |
+| brown / green | — | 120 Ω terminator, unused |
+
+> ⚠️ **Measure before you power it.** Which of the Davis yellow and black
+> wires is + depends on the cable. Check with a meter on a working console
+> or the ISS board before connecting the FTDI +5 V. The diode protects
+> against a swap, but measure anyway.
+
+**Notes**
+
+- **A/B swapped?** If `scan` sees bytes but no CRC-valid packets, swap
+  orange and yellow. Reversed data lines don't damage anything.
+- **Termination:** usually not needed on short runs. For long cables or
+  framing errors, connect brown to
+  orange and green to yellow. That puts the internal 120 Ω across A/B.
+- **USB suspend:** the FTDI +5 V turns off when USB suspends, and that cuts
+  power to the ISS. The driver and `listen` keep the port open, which
+  prevents suspend. On a headless box you can also disable USB autosuspend.
+- **Stable port name:** use `/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_…`
+  instead of `/dev/ttyUSB0`, so the name doesn't change after a reboot or
+  re-plug.
 
 ## Quick start
 
