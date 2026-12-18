@@ -38,7 +38,7 @@ and feed it into [WeeWX](https://weewx.com/) and Telegram.
 | Part | Used here | Notes |
 |---|---|---|
 | Sensor suite | Davis Vantage Pro2 **cabled** ISS (6152C / 6162C) | A wireless ISS sends by radio only, so this won't work with it. |
-| ISS cable | Davis 4-conductor, 26 AWG, RJ-11 plug | 30 m is included, up to 300 m with extensions. Cut the plug off, or use an RJ-11 breakout. |
+| ISS cable | Davis 4-conductor, 26 AWG, RJ-11 plug | 30 m is included, up to 300 m with Davis extensions. **Not a standard phone cable** (see the warning below). Cut the plug off, or use an RJ-11 breakout. |
 | USB-RS485 converter | **FTDI USB-RS485-WE-5000-BT** (5 m) | FT232R chip, bare tinned wires, shows up as `/dev/ttyUSB0`. The 1.8 m `USB-RS485-WE-1800-BT` is identical. |
 | Diode | 1N5817 Schottky | Reverse-polarity protection on the ISS supply. It drops only ~0.3 V, so the ISS still gets ~4.7 V. |
 
@@ -81,6 +81,12 @@ From the FTDI datasheet (DS_USB_RS485_CABLES):
 On the Davis cable, **black is + and yellow is −**. The colours don't
 match across the two cables: FTDI black (GND) goes to Davis *yellow*, and
 FTDI yellow (B) goes to Davis *green*.
+
+> ⚠️ **The Davis RJ-11 cable is not a common telephone cable.** It looks like
+> one, but its conductors are paired differently from a standard phone cable.
+> Don't replace or extend it with an ordinary telephone cord or coupler: the
+> power and data pins may not line up, and the RS-485 pair may not be twisted
+> together. Use the original Davis cable or a Davis extension cable.
 
 > ⚠️ This was measured on our cable. If yours is an extension or was
 > re-crimped, check with a meter before connecting the FTDI +5 V. The diode
